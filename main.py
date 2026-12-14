@@ -3191,9 +3191,16 @@ def main():
     """Decode the embedded JPEG and write it to /output/entry.png."""
     data = base64.b64decode(_IMAGE_B64)
 
-    # Validate: must be a whole JPEG (SOI marker FF D8 FF).
+    # Validate before writing anything: must be a whole JPEG (SOI marker
+    # FF D8 FF at the head, EOI marker FF D9 at the tail) and within the
+    # 1 MiB gate, so a truncated or corrupt payload fails loudly here
+    # instead of producing a broken entry file.
     if data[:3] != b"\xff\xd8\xff":
         raise ValueError("embedded image is not a valid JPEG")
+    if data[-2:] != b"\xff\xd9":
+        raise ValueError("embedded image is truncated (missing JPEG EOI)")
+    if len(data) > 1_048_576:
+        raise ValueError("embedded image exceeds the 1 MiB gate")
 
     os.makedirs("/output", exist_ok=True)
     entry = "/output/entry.png"
